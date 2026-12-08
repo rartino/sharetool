@@ -1,0 +1,11 @@
+#!/bin/bash
+
+TOPPATH="$( cd -- "$(dirname "$0")/.." >/dev/null 2>&1 ; pwd -P )"
+
+if [ -e "${TOPPATH}/venv" ]; then
+    PYTHON="${TOPPATH}/venv/bin/python3"
+else
+    PYTHON="python3"
+fi
+
+PYTHONPATH="${TOPPATH}/src" exec "$PYTHON" "${TOPPATH}/src/sharetool-launch.py" "$@"

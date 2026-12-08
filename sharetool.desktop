@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=sharetool
+StartupWMClass=sharetool
+Comment=Tray application that converts clipboard content, e.g., terminal HTML to markdown
+Exec=
+Icon=sharetool
+Type=Application
+Categories=Utility;TextTools;
+Path=/usr/bin

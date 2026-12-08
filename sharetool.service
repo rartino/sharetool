@@ -1,0 +1,10 @@
+[Unit]
+Description=sharetool clipboard format converter
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=sharetool
+
+[Install]
+WantedBy=default.target
