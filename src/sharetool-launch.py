@@ -2,5 +2,5 @@
 
 import sys
 
-from sharetool import main
+from sharetool.main import main
 sys.exit(main(sys.argv))

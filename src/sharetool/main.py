@@ -43,12 +43,20 @@ try:
 except (ValueError, ImportError):
     Notify = None
 
-from .convert import CONVERSIONS, decode_html
+from .convert import CONVERSIONS, convert, decode
 
 APP_ID = 'sharetool'
-HTML_TARGET = Gdk.Atom.intern('text/html', False)
+
+# X selection targets to offer for each MIME type a conversion produces.
+TARGETS = {
+    'text/plain': ('UTF8_STRING', 'text/plain;charset=utf-8', 'text/plain',
+                   'STRING', 'TEXT', 'COMPOUND_TEXT'),
+    'text/rtf': ('text/rtf', 'application/rtf', 'text/richtext'),
+}
 
 indicator = None
+owner = None     # invisible widget that owns the clipboard after a conversion
+published = []   # (mime type, content), indexed by target info
 
 
 def notify(summary, body=''):
@@ -62,34 +70,57 @@ def notify(summary, body=''):
             print(f'Notification failed: {e}', file=sys.stderr)
 
 
-def read_clipboard(clipboard):
-    """Return (html, text) from the clipboard; each is None if not offered."""
-    html = None
-    selection = clipboard.wait_for_contents(HTML_TARGET)
-    if selection is not None and selection.get_length() > 0:
-        html = decode_html(selection.get_data())
-    return html, clipboard.wait_for_text()
-
-
-def on_convert(source, label, func):
+def get_clipboard(*mime_types):
+    """Clipboard content of the first offered of mime_types, or None."""
     clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+    for mime in mime_types:
+        if mime == 'text/plain':
+            text = clipboard.wait_for_text()
+            if text is not None:
+                return text
+            continue
+        selection = clipboard.wait_for_contents(Gdk.Atom.intern(mime, False))
+        if selection is not None and selection.get_length() > 0:
+            return decode(selection.get_data())
+    return None
+
+
+def set_clipboard(result):
+    """Take ownership of the clipboard, offering {mime type: content}."""
+    Gtk.selection_clear_targets(owner, Gdk.SELECTION_CLIPBOARD)
+    published.clear()
+    for mime, content in result.items():
+        for target in TARGETS.get(mime, (mime,)):
+            Gtk.selection_add_target(owner, Gdk.SELECTION_CLIPBOARD,
+                                     Gdk.Atom.intern(target, False), len(published))
+            published.append((mime, content))
+    Gtk.selection_owner_set(owner, Gdk.SELECTION_CLIPBOARD, Gdk.CURRENT_TIME)
+
+
+def on_selection_get(widget, selection, info, time):
+    mime, content = published[info]
+    if mime == 'text/plain':
+        selection.set_text(content, -1)
+    else:
+        selection.set(selection.get_target(), 8, content.encode('utf-8'))
+
+
+def on_convert(source, label, conv_source, conv_target):
     try:
-        result = func(*read_clipboard(clipboard))
+        result = convert(conv_source, conv_target, get_clipboard)
     except Exception as e:
         notify(f'{label} failed', str(e))
         return
-    clipboard.set_text(result, -1)
-    clipboard.store()
-    lines = result.count('\n') + 1
-    notify(f'{label}: done', f'{len(result)} characters, {lines} lines now on the clipboard')
+    set_clipboard(result)
+    notify(f'{label}: done', 'The clipboard now holds ' + ' and '.join(result))
 
 
 def build_menu():
     menu = Gtk.Menu()
 
-    for label, func in CONVERSIONS:
+    for label, conv_source, conv_target in CONVERSIONS:
         item = Gtk.MenuItem(label=label)
-        item.connect('activate', on_convert, label, func)
+        item.connect('activate', on_convert, label, conv_source, conv_target)
         menu.append(item)
 
     menu.append(Gtk.SeparatorMenuItem())
@@ -115,7 +146,15 @@ def create_tray_icon():
     indicator.set_menu(build_menu())
 
 
+def create_owner():
+    global owner
+
+    owner = Gtk.Invisible()
+    owner.connect('selection-get', on_selection_get)
+
+
 def main(args):
+    create_owner()
     create_tray_icon()
 
     for sig in (signal.SIGINT, signal.SIGTERM):

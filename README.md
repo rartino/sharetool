@@ -21,6 +21,26 @@ Terminal output does not record where lines were wrapped, so sharetool guesses: 
 
 If the clipboard has no HTML (e.g. you used plain **Copy** / `Ctrl+Shift+C`), the plain text is dedented and unwrapped without any styling.
 
+### gterm html → rtf
+
+The same as above, but the result is put on the clipboard as rich text (`text/rtf`), for pasting into e.g. LibreOffice or other word processors. A plain-text version is put on the clipboard alongside it, for applications that do not accept rich text. (Web browsers on Linux generally do not accept `text/rtf`, so pasting into a web page gives the plain text; use the `→ html` conversions for browsers.)
+
+### md → rtf
+
+Converts markdown text on the clipboard to rich text (`text/rtf`, plus plain text alongside it). The common subset of markdown is supported: headings, paragraphs, nested lists, fenced code blocks, bold, italic, strikethrough, inline code and links. Pipe tables are kept verbatim in monospace.
+
+### md → html
+
+Converts markdown text on the clipboard to HTML (`text/html`, plus plain text alongside it), for pasting formatted text into web pages: web mail, online editors, chat, etc. Supports the same markdown as **md → rtf**.
+
+### rtf → md
+
+Converts rich text on the clipboard (e.g. copied from LibreOffice) to markdown. Bold, italic, strikethrough, links, headings (paragraphs with an outline level) and lists are recognized; text in a monospace font becomes inline code, or a code block when a whole paragraph is monospace.
+
+### rtf → html
+
+Converts rich text on the clipboard to HTML (`text/html`, plus plain text alongside it), for pasting into web pages. Recognizes the same things as **rtf → md**.
+
 ## Installation
 
 ### Install dependencies
@@ -126,7 +146,16 @@ When it is running, you should see its icon (a paste/clipboard icon) in the tray
 
 ## Development
 
-Conversions live in `src/sharetool/convert.py` and do not depend on GTK. To add one, write a function `f(html, text) -> str` and add it to `CONVERSIONS`; it then shows up in the tray menu.
+Only `src/sharetool/main.py` (the tray icon and clipboard handling) depends on GTK. Each format has a *reader* that turns it into a small document model and/or a *writer* that turns that model into the format:
+
+* `doc.py`: the document model: a list of blocks (paragraph, heading, list item or code block), each holding text where every character carries its style (bold, italic, strikethrough, code, link);
+* `gterm.py`: reader for gnome-terminal HTML (and plain terminal text);
+* `md.py`: markdown reader and writer (and a plain-text writer);
+* `rtf.py`: RTF reader and writer;
+* `html_out.py`: HTML writer;
+* `convert.py`: the list of conversions shown in the tray menu.
+
+A conversion pairs a source (a function that reads the clipboard formats it needs and returns blocks) with a target (a dict from each MIME type to put on the clipboard to a writer). Adding a new input or output format therefore means writing one reader or writer; adding a conversion between formats that already exist is one line in `CONVERSIONS` in `convert.py`.
 
 Run the tests with:
 ```
